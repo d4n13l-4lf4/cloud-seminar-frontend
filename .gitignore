@@ -27,3 +27,4 @@ dist-ssr
 .opencode
 .specify
 specs/
+prompt/
