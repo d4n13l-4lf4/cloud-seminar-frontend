@@ -1,6 +1,6 @@
 resource "azurerm_resource_group" "rg" {
-  location = "rg-seminar-frontend"
-  name     = "westeurope"
+  name         = "rg-seminar-frontend"
+  location     = "westeurope"
 }
 
 resource "azurerm_storage_account" "sa" {
