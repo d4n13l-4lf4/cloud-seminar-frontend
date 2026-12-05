@@ -73,5 +73,6 @@ jobs:
             --auth-mode login \
             --destination "${{ inputs.destination_prefix }}" \
             --source dist \
+            --metadata "git_sha=${{ github.sha }}" "git_ref=${{ github.ref_name }}" \
             --overwrite \
             --content-cache-control 'no-cache'
