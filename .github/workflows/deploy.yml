@@ -43,7 +43,7 @@ jobs:
     with:
       todo_api_url: ${{ vars.TODO_API_URL }}
       storage_account_name: ${{ vars.STORAGE_ACCOUNT_NAME }}
-      destination_prefix: "todos"
+      destination_prefix: ${{ vars.TODO_WEBSITE_BASE_URL }}
     secrets:
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
