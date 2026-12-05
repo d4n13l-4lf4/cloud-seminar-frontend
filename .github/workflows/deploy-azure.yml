@@ -1,0 +1,164 @@
+
+name: Deploy Azure Infrastructure
+
+on:
+  workflow_call:
+    inputs:
+      aws_role_session_name:
+        description: AWS role session name for S3 backend
+        required: false
+        default: "azure_terraform_deploy"
+        type: string
+
+      aws_region:
+        description: AWS region containing the Terraform S3 backend
+        required: true
+        type: string
+
+      aws_role_arn:
+        description: AWS IAM role ARN for S3 backend access
+        required: true
+        type: string
+
+      terraform_base_dir:
+        description: Root directory containing environments/
+        required: false
+        type: string
+        default: "."
+
+      terraform_vars:
+        description: JSON object containing Terraform variables
+        required: false
+        type: string
+        default: '{}'
+
+      debug_vars:
+        description: Set to true for debugging TF_VAR_* creation
+        type: boolean
+        required: false
+        default: false
+
+      debug_token:
+        description: Set to true for debugging OIDC claims
+        type: boolean
+        required: false
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+  issues: write
+
+env:
+  AWS_REGION: ${{ inputs.aws_region }}
+  ARM_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+  ARM_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  deploy:
+    name: Deploy Azure Infrastructure
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Git clone the repository
+        uses: actions/checkout@v6
+
+      # --------------------------------------------------
+      # AWS authentication - Terraform S3 backend
+      # --------------------------------------------------
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ inputs.aws_role_arn }}
+          role-session-name: ${{ inputs.aws_role_session_name }}
+          aws-region: ${{ inputs.aws_region }}
+          role-duration-seconds: 3600
+
+      - name: Azure OIDC Login
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # --------------------------------------------------
+      # Terraform configuration
+      # --------------------------------------------------
+
+      - name: Determine environment directory
+        shell: bash
+        run: |
+          if [[ "${{ github.ref_name }}" == *-rc* ]]; then
+            echo "DEPLOY_ENV=dev" >> "$GITHUB_ENV"
+            echo "Selected dev environment for RC tag."
+          else
+            echo "DEPLOY_ENV=prod" >> "$GITHUB_ENV"
+            echo "Selected prod environment for release tag."
+          fi
+
+      - name: Export Terraform variables
+        uses: d4n13l-4lf4/github-workflows/.github/actions/terraform-json-vars@v0.0.4
+        with:
+          variables: ${{ inputs.terraform_vars }}
+          debug: ${{ inputs.debug_vars }}
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+
+      # --------------------------------------------------
+      # Terraform deployment
+      # --------------------------------------------------
+
+      - name: Terraform Init
+        working-directory: "${{ inputs.terraform_base_dir }}/environments/${{ env.DEPLOY_ENV }}"
+        run: |
+          terraform init -backend-config=backend-config.hcl
+
+      - name: Terraform Plan
+        working-directory: "${{ inputs.terraform_base_dir }}/environments/${{ env.DEPLOY_ENV }}"
+        run: |
+          terraform plan -out=tfplan
+          terraform show -no-color tfplan
+
+      - name: Check Terraform changes
+        id: plan_check
+        uses: d4n13l-4lf4/github-workflows/.github/actions/terraform-plan-check@v0.0.4
+        with:
+          working_directory: "${{ inputs.terraform_base_dir }}/environments/${{ env.DEPLOY_ENV }}"
+
+      # --------------------------------------------------
+      # Manual approval
+      # --------------------------------------------------
+
+      - name: Manual Approval
+        if: steps.plan_check.outputs.has_changes == 'true'
+        uses: trstringer/manual-approval@v1
+        timeout-minutes: 15
+        with:
+          secret: ${{ github.TOKEN }}
+          approvers: d4n13l-4lf4
+          minimum-approvals: 1
+          polling-interval-seconds: 30
+          fail-on-denial: true
+          issue-title: "Approval required for Azure deployment of ${{ github.ref_name }}"
+          issue-body: |
+            Terraform plan is ready for Azure deployment.
+
+            Version: ${{ github.ref_name }}
+
+            Review the Terraform Plan output in this workflow run.
+
+            Comment 'approve' to continue with Terraform apply.
+            Comment 'deny' to cancel the deployment.
+
+      # --------------------------------------------------
+      # Terraform apply
+      # --------------------------------------------------
+
+      - name: Terraform Apply
+        if: steps.plan_check.outputs.has_changes == 'true'
+        working-directory: "${{ inputs.terraform_base_dir }}/environments/${{ env.DEPLOY_ENV }}"
+        run: |
+          terraform apply -auto-approve tfplan

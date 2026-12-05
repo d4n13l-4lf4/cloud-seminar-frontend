@@ -1,0 +1,50 @@
+name: Build and Deploy
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+
+  # 2. Deploy infrastructure using Terraform
+  deploy_infra:
+    name: Deploy Azure Infrastructure
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+    uses: d4n13l-4lf4/cloud-seminar-frontend/.github/workflows/deploy-azure.yml@main
+    with:
+      aws_region: ${{ vars.AWS_REGION }}
+      aws_role_arn: ${{ vars.AWS_ROLE_ARN }}
+      terraform_base_dir: "infra"
+    secrets:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+  # 3. Build and upload static React SPA to Blob Storage
+  deploy_spa:
+    name: Deploy SPA to Azure Blob
+    needs: deploy_infra
+    permissions:
+      contents: read
+      id-token: write
+    uses: d4n13l-4lf4/cloud-seminar-frontend/.github/workflows/deploy-spa.yml@main
+    with:
+      todo_api_url: ${{ vars.TODO_API_URL }}
+      storage_account_name: ${{ vars.STORAGE_ACCOUNT_NAME }}
+      destination_prefix: "$web/todos"
+    secrets:
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

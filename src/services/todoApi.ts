@@ -11,6 +11,8 @@ async function handleResponse<T>(response: Response): Promise<T> {
     const errorText = await response.text().catch(() => response.statusText);
     throw new Error(errorText || `HTTP ${response.status}`);
   }
+  console.log(response.statusText, response.status);
+  if (response.status === 204) return ({} as unknown as T);
   return response.json();
 }
 

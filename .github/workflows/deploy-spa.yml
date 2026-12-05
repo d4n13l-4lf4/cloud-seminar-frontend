@@ -1,0 +1,77 @@
+name: Deploy SPA to Azure Blob
+
+on:
+  workflow_call:
+    inputs:
+      todo_api_url:
+        required: true
+        type: string
+      storage_account_name:
+        required: true
+        type: string
+      destination_prefix:
+        required: false
+        type: string
+        default: $web/todos
+    secrets:
+      AZURE_CLIENT_ID:
+        required: true
+      AZURE_TENANT_ID:
+        required: true
+      AZURE_SUBSCRIPTION_ID:
+        required: true
+  workflow_dispatch:
+    inputs:
+      todo_api_url:
+        required: true
+        type: string
+      storage_account_name:
+        required: true
+        type: string
+      destination_prefix:
+        required: false
+        type: string
+        default: $web/todos
+
+permissions:
+  id-token: write   # needed for OIDC login to Azure
+  contents: read
+
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build (TODO_API_URL is baked in here)
+        run: npm run build
+        env:
+          TODO_API_URL: ${{ inputs.todo_api_url }}
+
+      - name: Azure login (OIDC, no stored secret)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Upload dist
+        run: |
+          az storage blob upload-batch \
+            --account-name "${{ inputs.storage_account_name }}" \
+            --auth-mode login \
+            --destination "${{ inputs.destination_prefix }}" \
+            --source dist \
+            --overwrite \
+            --content-cache-control 'no-cache'
