@@ -12,7 +12,7 @@ on:
       destination_prefix:
         required: false
         type: string
-        default: $web/todos
+        default: todos
     secrets:
       AZURE_CLIENT_ID:
         required: true
@@ -31,7 +31,7 @@ on:
       destination_prefix:
         required: false
         type: string
-        default: $web/todos
+        default: todos
 
 permissions:
   id-token: write   # needed for OIDC login to Azure
@@ -67,11 +67,13 @@ jobs:
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
       - name: Upload dist
+        env:
+          CONTAINER_NAME: "$web"
         run: |
           az storage blob upload-batch \
             --account-name "${{ inputs.storage_account_name }}" \
             --auth-mode login \
-            --destination "${{ inputs.destination_prefix }}" \
+            --destination "$CONTAINER_NAME/${{ inputs.destination_prefix }}" \
             --source dist \
             --metadata "git_sha=${{ github.sha }}" "git_ref=${{ github.ref_name }}" \
             --overwrite \
