@@ -58,6 +58,7 @@ jobs:
         run: npm run build
         env:
           TODO_API_URL: ${{ inputs.todo_api_url }}
+          TODO_WEBSITE_BASE_URL: ${{ inputs.destination_prefix }}
 
       - name: Azure login (OIDC, no stored secret)
         uses: azure/login@v2
