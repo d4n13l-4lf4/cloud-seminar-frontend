@@ -22,7 +22,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    uses: d4n13l-4lf4/cloud-seminar-frontend/.github/workflows/deploy-azure.yml@main
+    uses: d4n13l-4lf4/github-workflows/.github/workflows/deploy_azure.yml@v0.0.10
     with:
       aws_region: ${{ vars.AWS_REGION }}
       aws_role_arn: ${{ vars.AWS_ROLE_ARN }}
